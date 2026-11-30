@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QStatusBar>
 #include <QStyle>
 #include <QToolBar>
 
@@ -22,7 +23,6 @@ MainWindow::MainWindow(QWidget *parent)
     resize(960, 640);
     setWindowTitle(tr("桌面影像處理工具 - Week 10 基礎版"));
 
-    // 實作關鍵 1：在 ui->setupUi(this) 之後，依序初始化工作區、動作、選單與工具列
     setupCentralWidget();
     setupActions();
     setupMenus();
@@ -38,7 +38,6 @@ MainWindow::~MainWindow()
 
 void MainWindow::setupCentralWidget()
 {
-    // 實作關鍵 2：設定 centralWidget 作為未來影像工作區
     auto *scrollArea = new QScrollArea(this);
     scrollArea->setWidgetResizable(true);
     scrollArea->setAlignment(Qt::AlignCenter);
@@ -53,27 +52,25 @@ void MainWindow::setupCentralWidget()
 
 void MainWindow::setupActions()
 {
-    // 實作關鍵 3：建立 Open / Save / Exit 等 QAction，並設定 icon、shortcut 與槽函式
     m_openAction = new QAction(tr("&Open..."), this);
     m_openAction->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
-    m_openAction->setShortcut(QKeySequence::Open); // Ctrl+O
+    m_openAction->setShortcut(QKeySequence::Open);
     m_openAction->setStatusTip(tr("開啟影像檔案"));
     connect(m_openAction, &QAction::triggered, this, &MainWindow::onOpenImage);
 
     m_saveAction = new QAction(tr("&Save..."), this);
     m_saveAction->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
-    m_saveAction->setShortcut(QKeySequence::Save); // Ctrl+S
+    m_saveAction->setShortcut(QKeySequence::Save);
     m_saveAction->setStatusTip(tr("儲存目前影像"));
-    m_saveAction->setEnabled(false); // 尚未載入圖片前先停用
+    m_saveAction->setEnabled(false);
     connect(m_saveAction, &QAction::triggered, this, &MainWindow::onSaveImage);
 
     m_exitAction = new QAction(tr("E&xit"), this);
     m_exitAction->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
-    m_exitAction->setShortcut(QKeySequence::Quit); // Ctrl+Q
+    m_exitAction->setShortcut(QKeySequence::Quit);
     m_exitAction->setStatusTip(tr("離開程式"));
     connect(m_exitAction, &QAction::triggered, this, &QWidget::close);
 
-    // 實作關鍵 4：預留 Image / Edit 類別的擴充位置
     m_placeholderEditAction = new QAction(tr("Edit Placeholder"), this);
     m_placeholderEditAction->setStatusTip(tr("後續影像處理功能擴充點"));
     m_placeholderEditAction->setEnabled(false);
@@ -81,7 +78,6 @@ void MainWindow::setupActions()
 
 void MainWindow::setupMenus()
 {
-    // 實作關鍵 5：直接透過 ui->menubar 建立 File 與 Image / Edit 選單
     m_fileMenu = ui->menubar->addMenu(tr("&File"));
     m_fileMenu->addAction(m_openAction);
     m_fileMenu->addAction(m_saveAction);
@@ -97,7 +93,6 @@ void MainWindow::setupMenus()
 
 void MainWindow::setupToolBar()
 {
-    // 實作關鍵 6：建立 ToolBar 並將常用 QAction 同時加入，與 Menu 共用同一組 QAction
     m_mainToolBar = addToolBar(tr("Main ToolBar"));
     m_mainToolBar->setObjectName("MainToolBar");
     m_mainToolBar->addAction(m_openAction);
@@ -161,5 +156,7 @@ void MainWindow::updateImageView()
     if (m_currentImage.isNull() || !m_imageLabel) {
         return;
     }
+
     m_imageLabel->setPixmap(QPixmap::fromImage(m_currentImage));
+    m_imageLabel->resize(m_currentImage.size());
 }
