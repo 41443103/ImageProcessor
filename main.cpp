@@ -1,6 +1,8 @@
 #include "mainwindow.h"
 
 #include <QApplication>
+#include <QTransform>
+#include <QToolButton>
 
 int main(int argc, char *argv[])
 {

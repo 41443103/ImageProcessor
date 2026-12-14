@@ -13,6 +13,7 @@ QT_END_NAMESPACE
 class QAction;
 class QLabel;
 class QMenu;
+class QSlider;
 class QToolBar;
 
 class MainWindow : public QMainWindow
@@ -26,6 +27,10 @@ public:
 private slots:
     void onOpenImage();
     void onSaveImage();
+    void onRotateClockwise90();
+    void onRotateCounterClockwise90();
+    void onAngleSliderChanged(int value);
+    void onResetAngleSlider();
 
 private:
     void setupCentralWidget();
@@ -33,6 +38,9 @@ private:
     void setupMenus();
     void setupToolBar();
     void updateImageView();
+    int normalizeAngle(int angleDegrees) const;
+    void setAngleState(int angleDegrees, const QString &statusPrefix);
+    void updateActionStates();
 
     Ui::MainWindow *ui;
 
@@ -51,6 +59,18 @@ private:
     QMenu *m_imageMenu = nullptr;
     QMenu *m_editMenu = nullptr;
     QToolBar *m_mainToolBar = nullptr;
+
+    // 本週擴充成員（原圖保留、轉向選單與任意角度拉桿）
+    QImage m_originalImage;
+    QImage m_baseImage;
+    int m_currentAngle = 0;
+    QAction *m_rotateMenuAction = nullptr;
+    QMenu *m_rotateMenu = nullptr;
+    QAction *m_rotateCwAction = nullptr;
+    QAction *m_rotateCcwAction = nullptr;
+    QSlider *m_angleSlider = nullptr;
+    QLabel *m_angleValueLabel = nullptr;
+    QAction *m_resetAngleAction = nullptr;
 };
 
 #endif // MAINWINDOW_H

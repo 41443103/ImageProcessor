@@ -10,9 +10,12 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QScrollArea>
+#include <QSlider>
 #include <QStatusBar>
 #include <QStyle>
 #include <QToolBar>
+#include <QToolButton>
+#include <QTransform>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -62,7 +65,6 @@ void MainWindow::setupActions()
     m_saveAction->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
     m_saveAction->setShortcut(QKeySequence::Save);
     m_saveAction->setStatusTip(tr("儲存目前影像"));
-    m_saveAction->setEnabled(false);
     connect(m_saveAction, &QAction::triggered, this, &MainWindow::onSaveImage);
 
     m_exitAction = new QAction(tr("E&xit"), this);
@@ -74,6 +76,28 @@ void MainWindow::setupActions()
     m_placeholderEditAction = new QAction(tr("Edit Placeholder"), this);
     m_placeholderEditAction->setStatusTip(tr("後續影像處理功能擴充點"));
     m_placeholderEditAction->setEnabled(false);
+
+    m_rotateCcwAction = new QAction(tr("逆時針旋轉 90°(&L)"), this);
+    m_rotateCcwAction->setStatusTip(tr("將目前影像逆時針旋轉 90 度並連動拉桿"));
+    connect(m_rotateCcwAction, &QAction::triggered, this, &MainWindow::onRotateCounterClockwise90);
+
+    m_rotateCwAction = new QAction(tr("順時針旋轉 90°(&R)"), this);
+    m_rotateCwAction->setStatusTip(tr("將目前影像順時針旋轉 90 度並連動拉桿"));
+    connect(m_rotateCwAction, &QAction::triggered, this, &MainWindow::onRotateClockwise90);
+
+    m_rotateMenu = new QMenu(this);
+    m_rotateMenu->addAction(m_rotateCcwAction);
+    m_rotateMenu->addAction(m_rotateCwAction);
+
+    m_rotateMenuAction = new QAction(tr("轉向(&T)"), this);
+    m_rotateMenuAction->setStatusTip(tr("選擇順時針或逆時針旋轉 90 度"));
+    m_rotateMenuAction->setMenu(m_rotateMenu);
+
+    m_resetAngleAction = new QAction(tr("重設角度(&0)"), this);
+    m_resetAngleAction->setStatusTip(tr("將角度歸零並還原至原始影像"));
+    connect(m_resetAngleAction, &QAction::triggered, this, &MainWindow::onResetAngleSlider);
+
+    updateActionStates();
 }
 
 void MainWindow::setupMenus()
@@ -85,6 +109,10 @@ void MainWindow::setupMenus()
     m_fileMenu->addAction(m_exitAction);
 
     m_imageMenu = ui->menubar->addMenu(tr("&Image"));
+    m_imageMenu->addAction(m_rotateCcwAction);
+    m_imageMenu->addAction(m_rotateCwAction);
+    m_imageMenu->addAction(m_resetAngleAction);
+    m_imageMenu->addSeparator();
     m_imageMenu->addAction(m_placeholderEditAction);
 
     m_editMenu = ui->menubar->addMenu(tr("&Edit"));
@@ -98,7 +126,31 @@ void MainWindow::setupToolBar()
     m_mainToolBar->addAction(m_openAction);
     m_mainToolBar->addAction(m_saveAction);
     m_mainToolBar->addSeparator();
+    m_mainToolBar->addAction(m_rotateMenuAction);
+    if (auto *rotateBtn = qobject_cast<QToolButton *>(m_mainToolBar->widgetForAction(m_rotateMenuAction))) {
+        rotateBtn->setPopupMode(QToolButton::InstantPopup);
+    }
+
+    m_mainToolBar->addSeparator();
+    m_mainToolBar->addWidget(new QLabel(tr(" 角度："), this));
+
+    m_angleSlider = new QSlider(Qt::Horizontal, this);
+    m_angleSlider->setRange(-180, 180);
+    m_angleSlider->setValue(0);
+    m_angleSlider->setFixedWidth(140);
+    m_angleSlider->setToolTip(tr("拖曳調整角度（-180° ～ +180°），放開後停在該角度"));
+    connect(m_angleSlider, &QSlider::valueChanged, this, &MainWindow::onAngleSliderChanged);
+    m_mainToolBar->addWidget(m_angleSlider);
+
+    m_angleValueLabel = new QLabel(tr(" 0° "), this);
+    m_angleValueLabel->setMinimumWidth(42);
+    m_mainToolBar->addWidget(m_angleValueLabel);
+
+    m_mainToolBar->addAction(m_resetAngleAction);
+    m_mainToolBar->addSeparator();
     m_mainToolBar->addAction(m_exitAction);
+
+    updateActionStates();
 }
 
 void MainWindow::onOpenImage()
@@ -110,6 +162,7 @@ void MainWindow::onOpenImage()
         tr("Images (*.png *.jpg *.jpeg *.bmp);;All Files (*)")
         );
 
+    // R6：取消選檔時安全返回，維持原畫面與狀態
     if (filePath.isEmpty()) {
         return;
     }
@@ -120,10 +173,27 @@ void MainWindow::onOpenImage()
         return;
     }
 
+    // R4：保留原始影像備份，m_baseImage 作為 0° 基準
+    m_originalImage = loaded;
+    m_baseImage = loaded;
     m_currentImage = loaded;
-    m_saveAction->setEnabled(true);
+    m_currentAngle = 0;
+
+    if (m_angleSlider) {
+        m_angleSlider->blockSignals(true);
+        m_angleSlider->setValue(0);
+        m_angleSlider->blockSignals(false);
+    }
+    if (m_angleValueLabel) {
+        m_angleValueLabel->setText(tr(" 0° "));
+    }
+
+    updateActionStates();
     updateImageView();
-    ui->statusbar->showMessage(tr("已載入：%1").arg(filePath));
+    ui->statusbar->showMessage(tr("已載入：%1（%2x%3）")
+                                   .arg(filePath)
+                                   .arg(m_currentImage.width())
+                                   .arg(m_currentImage.height()));
 }
 
 void MainWindow::onSaveImage()
@@ -159,4 +229,95 @@ void MainWindow::updateImageView()
 
     m_imageLabel->setPixmap(QPixmap::fromImage(m_currentImage));
     m_imageLabel->resize(m_currentImage.size());
+}
+
+int MainWindow::normalizeAngle(int angleDegrees) const
+{
+    int deg = angleDegrees;
+    while (deg > 180) {
+        deg -= 360;
+    }
+    while (deg < -180) {
+        deg += 360;
+    }
+    return deg;
+}
+
+void MainWindow::setAngleState(int angleDegrees, const QString &statusPrefix)
+{
+    if (m_baseImage.isNull()) {
+        updateActionStates();
+        return;
+    }
+
+    m_currentAngle = normalizeAngle(angleDegrees);
+
+    if (m_angleSlider) {
+        m_angleSlider->blockSignals(true);
+        m_angleSlider->setValue(m_currentAngle);
+        m_angleSlider->blockSignals(false);
+    }
+    if (m_angleValueLabel) {
+        m_angleValueLabel->setText(tr(" %1° ").arg(m_currentAngle));
+    }
+
+    QTransform transform;
+    transform.rotate(static_cast<qreal>(m_currentAngle));
+    m_currentImage = m_baseImage.transformed(transform, Qt::SmoothTransformation);
+
+    updateImageView();
+    ui->statusbar->showMessage(tr("%1（目前角度：%2°，尺寸：%3x%4，原圖已保留）")
+                                   .arg(statusPrefix)
+                                   .arg(m_currentAngle)
+                                   .arg(m_currentImage.width())
+                                   .arg(m_currentImage.height()));
+}
+
+void MainWindow::onRotateClockwise90()
+{
+    setAngleState(m_currentAngle + 90, tr("已順時針旋轉 90°"));
+}
+
+void MainWindow::onRotateCounterClockwise90()
+{
+    setAngleState(m_currentAngle - 90, tr("已逆時針旋轉 90°"));
+}
+
+void MainWindow::onAngleSliderChanged(int value)
+{
+    setAngleState(value, tr("調整角度"));
+}
+
+void MainWindow::onResetAngleSlider()
+{
+    if (m_originalImage.isNull()) {
+        updateActionStates();
+        return;
+    }
+
+    m_baseImage = m_originalImage;
+    setAngleState(0, tr("已重設角度"));
+}
+
+void MainWindow::updateActionStates()
+{
+    const bool hasImage = !m_currentImage.isNull();
+    if (m_saveAction) {
+        m_saveAction->setEnabled(hasImage);
+    }
+    if (m_rotateMenuAction) {
+        m_rotateMenuAction->setEnabled(hasImage);
+    }
+    if (m_rotateCwAction) {
+        m_rotateCwAction->setEnabled(hasImage);
+    }
+    if (m_rotateCcwAction) {
+        m_rotateCcwAction->setEnabled(hasImage);
+    }
+    if (m_angleSlider) {
+        m_angleSlider->setEnabled(hasImage);
+    }
+    if (m_resetAngleAction) {
+        m_resetAngleAction->setEnabled(hasImage);
+    }
 }
