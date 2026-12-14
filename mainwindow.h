@@ -29,6 +29,8 @@ private slots:
     void onSaveImage();
     void onRotateClockwise90();
     void onRotateCounterClockwise90();
+    void onMirrorHorizontal();
+    void onMirrorVertical();
     void onAngleSliderChanged(int value);
     void onResetAngleSlider();
 
@@ -40,6 +42,7 @@ private:
     void updateImageView();
     int normalizeAngle(int angleDegrees) const;
     void setAngleState(int angleDegrees, const QString &statusPrefix);
+    void mirrorCurrentImage(bool horizontal, bool vertical);
     void updateActionStates();
 
     Ui::MainWindow *ui;
@@ -60,7 +63,7 @@ private:
     QMenu *m_editMenu = nullptr;
     QToolBar *m_mainToolBar = nullptr;
 
-    // 本週擴充成員（原圖保留、轉向選單與任意角度拉桿）
+    // 本週擴充成員（原圖保留、轉向選單、鏡射與任意角度拉桿）
     QImage m_originalImage;
     QImage m_baseImage;
     int m_currentAngle = 0;
@@ -68,6 +71,8 @@ private:
     QMenu *m_rotateMenu = nullptr;
     QAction *m_rotateCwAction = nullptr;
     QAction *m_rotateCcwAction = nullptr;
+    QAction *m_mirrorHorizontalAction = nullptr;
+    QAction *m_mirrorVerticalAction = nullptr;
     QSlider *m_angleSlider = nullptr;
     QLabel *m_angleValueLabel = nullptr;
     QAction *m_resetAngleAction = nullptr;

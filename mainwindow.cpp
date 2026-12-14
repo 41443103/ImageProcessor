@@ -85,12 +85,23 @@ void MainWindow::setupActions()
     m_rotateCwAction->setStatusTip(tr("將目前影像順時針旋轉 90 度並連動拉桿"));
     connect(m_rotateCwAction, &QAction::triggered, this, &MainWindow::onRotateClockwise90);
 
+    m_mirrorHorizontalAction = new QAction(tr("水平鏡射(&H)"), this);
+    m_mirrorHorizontalAction->setStatusTip(tr("將目前影像做水平鏡射翻轉"));
+    connect(m_mirrorHorizontalAction, &QAction::triggered, this, &MainWindow::onMirrorHorizontal);
+
+    m_mirrorVerticalAction = new QAction(tr("垂直鏡射(&V)"), this);
+    m_mirrorVerticalAction->setStatusTip(tr("將目前影像做垂直鏡射翻轉"));
+    connect(m_mirrorVerticalAction, &QAction::triggered, this, &MainWindow::onMirrorVertical);
+
     m_rotateMenu = new QMenu(this);
     m_rotateMenu->addAction(m_rotateCcwAction);
     m_rotateMenu->addAction(m_rotateCwAction);
+    m_rotateMenu->addSeparator();
+    m_rotateMenu->addAction(m_mirrorHorizontalAction);
+    m_rotateMenu->addAction(m_mirrorVerticalAction);
 
     m_rotateMenuAction = new QAction(tr("轉向(&T)"), this);
-    m_rotateMenuAction->setStatusTip(tr("選擇順時針或逆時針旋轉 90 度"));
+    m_rotateMenuAction->setStatusTip(tr("選擇順時針、逆時針旋轉或水平／垂直鏡射"));
     m_rotateMenuAction->setMenu(m_rotateMenu);
 
     m_resetAngleAction = new QAction(tr("重設角度(&0)"), this);
@@ -111,6 +122,10 @@ void MainWindow::setupMenus()
     m_imageMenu = ui->menubar->addMenu(tr("&Image"));
     m_imageMenu->addAction(m_rotateCcwAction);
     m_imageMenu->addAction(m_rotateCwAction);
+    m_imageMenu->addSeparator();
+    m_imageMenu->addAction(m_mirrorHorizontalAction);
+    m_imageMenu->addAction(m_mirrorVerticalAction);
+    m_imageMenu->addSeparator();
     m_imageMenu->addAction(m_resetAngleAction);
     m_imageMenu->addSeparator();
     m_imageMenu->addAction(m_placeholderEditAction);
@@ -173,7 +188,7 @@ void MainWindow::onOpenImage()
         return;
     }
 
-    // R4：保留原始影像備份，m_baseImage 作為 0° 基準
+    // R4：保留原始影像備份，m_baseImage 作為目前角度旋轉基準
     m_originalImage = loaded;
     m_baseImage = loaded;
     m_currentImage = loaded;
@@ -273,6 +288,36 @@ void MainWindow::setAngleState(int angleDegrees, const QString &statusPrefix)
                                    .arg(m_currentImage.height()));
 }
 
+void MainWindow::mirrorCurrentImage(bool horizontal, bool vertical)
+{
+    if (m_currentImage.isNull()) {
+        updateActionStates();
+        return;
+    }
+
+    m_currentImage = m_currentImage.mirrored(horizontal, vertical);
+    m_baseImage = m_currentImage;
+    m_currentAngle = 0;
+
+    if (m_angleSlider) {
+        m_angleSlider->blockSignals(true);
+        m_angleSlider->setValue(0);
+        m_angleSlider->blockSignals(false);
+    }
+    if (m_angleValueLabel) {
+        m_angleValueLabel->setText(tr(" 0° "));
+    }
+
+    updateImageView();
+    const QString modeText = (horizontal && vertical) ? tr("水平＋垂直鏡射")
+                             : horizontal              ? tr("水平鏡射")
+                                                      : tr("垂直鏡射");
+    ui->statusbar->showMessage(tr("已執行%1（目前尺寸：%2x%3，原圖已保留）")
+                                   .arg(modeText)
+                                   .arg(m_currentImage.width())
+                                   .arg(m_currentImage.height()));
+}
+
 void MainWindow::onRotateClockwise90()
 {
     setAngleState(m_currentAngle + 90, tr("已順時針旋轉 90°"));
@@ -281,6 +326,16 @@ void MainWindow::onRotateClockwise90()
 void MainWindow::onRotateCounterClockwise90()
 {
     setAngleState(m_currentAngle - 90, tr("已逆時針旋轉 90°"));
+}
+
+void MainWindow::onMirrorHorizontal()
+{
+    mirrorCurrentImage(true, false);
+}
+
+void MainWindow::onMirrorVertical()
+{
+    mirrorCurrentImage(false, true);
 }
 
 void MainWindow::onAngleSliderChanged(int value)
@@ -313,6 +368,12 @@ void MainWindow::updateActionStates()
     }
     if (m_rotateCcwAction) {
         m_rotateCcwAction->setEnabled(hasImage);
+    }
+    if (m_mirrorHorizontalAction) {
+        m_mirrorHorizontalAction->setEnabled(hasImage);
+    }
+    if (m_mirrorVerticalAction) {
+        m_mirrorVerticalAction->setEnabled(hasImage);
     }
     if (m_angleSlider) {
         m_angleSlider->setEnabled(hasImage);
